@@ -1,0 +1,139 @@
+version: 2
+
+models:
+  - name: fct_invoices
+    description: "Fact table for invoices"
+    columns:
+      - name: invoice_no
+        description: "Invoice number, unique per row"
+        data_tests:
+          - not_null
+          - unique
+      - name: invoice_date
+        description: "Date of the invoice"
+        data_tests:
+          - not_null
+      - name: revenue
+        description: "Sum of quantity * unit price for each invoice"
+        data_tests:
+          - not_null
+          - non_negative
+
+  - name: mart_customer_summary
+    description: "Customer summary mart"
+    columns:
+      - name: customer_id
+        description: "One row per customer"
+        data_tests:
+          - not_null
+          - unique
+          - relationships:
+              to: ref('fct_invoices')
+              field: customer_id
+              config:
+                where: "customer_id is not null"  # exclude guest orders
+      - name: total_revenue
+        description: "Lifetime revenue for the customer"
+        data_tests:
+          - not_null
+          - non_negative
+      - name: average_order_value
+        description: "Total revenue divided by number of invoices"
+        data_tests:
+          - non_negative
+      - name: customer_type
+        description: "Wholesaler or Retail customer, all-years label"
+        data_tests:
+          - accepted_values:
+              values: ['Wholesaler', 'Retail customer']
+      - name: size_tier
+        description: "Quartile of average order value"
+        data_tests:
+          - accepted_values:
+              values: ['Small', 'Medium', 'Large', 'Extra Large']
+
+  - name: mart_rfm
+    description: "RFM scores and segments, one row per customer"
+    columns:
+      - name: customer_id
+        data_tests:
+          - not_null
+          - unique
+          - relationships:
+              to: ref('mart_customer_summary')
+              field: customer_id
+      - name: r_score
+        data_tests:
+          - not_null
+          - accepted_values:
+              values: [1, 2, 3, 4, 5]
+      - name: f_score
+        data_tests:
+          - not_null
+          - accepted_values:
+              values: [1, 2, 3, 4, 5]
+      - name: m_score
+        data_tests:
+          - not_null
+          - accepted_values:
+              values: [1, 2, 3, 4, 5]
+      - name: customer_segment
+        description: "Segment from the RFM scoring rules"
+        data_tests:
+          - accepted_values:
+              values: ['Big whales', 'Loyal customers', 'Potential loyalists', 'Recent big spenders', 'Recent', 'Others', 'At risk', 'Lost']
+
+  - name: mart_monthly_metrics
+    description: "Revenue and orders per month"
+    columns:
+      - name: invoice_month
+        data_tests:
+          - not_null
+          - unique
+      - name: total_revenue
+        data_tests:
+          - not_null
+          - non_negative
+
+  - name: mart_cohort_retention
+    description: "Customers still ordering in each month after their first order month"
+    columns:
+      - name: cohort_month
+        data_tests:
+          - not_null
+          - unique
+      - name: cohort_size
+        data_tests:
+          - not_null
+          - non_negative
+
+  - name: mart_product_pairs
+    description: "Product pairs bought on the same invoice, with lift and shares"
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          combination_of_columns:
+            - product_a
+            - product_b
+    columns:
+      - name: product_a
+        data_tests:
+          - not_null
+      - name: product_b
+        data_tests:
+          - not_null
+      - name: lift
+        data_tests:
+          - not_null
+          - non_negative
+
+  - name: dim_products
+    description: "Product dimension table with sales and country info"
+    columns:
+      - name: product_id
+        data_tests:
+          - not_null
+          - unique
+      - name: latest_price
+        data_tests:
+          - not_null
+          - non_negative

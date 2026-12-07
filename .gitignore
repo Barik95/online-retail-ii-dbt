@@ -1,0 +1,16 @@
+
+target/
+dbt_packages/
+logs/
+dbt_internal_packages/
+checks.ipynb
+online+retail+ii.zip
+dev.duckdb
+
+dev.duckdb.tmp
+*.duckdb.wal
+.DS_Store
+*.xlsx
+*.zip
+__pycache__/
+.ipynb_checkpoints/

@@ -1,0 +1,98 @@
+unit_tests:
+  - name: stg_removes_cancellations_and_flags_non_products
+    description: "Cancelled invoices and zero or negative quantities should be dropped. Postage and fee rows should be kept and flagged as non-products."
+    model: stg_order_lines
+    given:
+      - input: source('retail', 'online_retail')
+        rows:
+          - {Invoice: '1001', StockCode: '85123A', Description: 'Lantern', Quantity: 6, InvoiceDate: '2010-12-01 08:26:00', Price: 2.55, Customer ID: 17850, Country: 'United Kingdom'}
+          - {Invoice: 'C1002', StockCode: '85123A', Description: 'Lantern', Quantity: -6, InvoiceDate: '2010-12-01 09:00:00', Price: 2.55, Customer ID: 17850, Country: 'United Kingdom'}
+          - {Invoice: '1003', StockCode: 'POST', Description: 'Postage', Quantity: 1, InvoiceDate: '2010-12-01 09:10:00', Price: 18.0, Customer ID: 17850, Country: 'United Kingdom'}
+          - {Invoice: '1004', StockCode: '71053', Description: 'Lamp', Quantity: 0, InvoiceDate: '2010-12-01 09:20:00', Price: 0.0, Customer ID: 17850, Country: 'United Kingdom'}
+    expect:
+      rows:
+        - {invoice_no: '1001', stock_code: '85123A', is_product: true}
+        - {invoice_no: '1003', stock_code: 'POST', is_product: false}
+
+  - name: first_invoice_flag_true_only_for_first_order
+    description: "The earliest invoice for a customer is flagged as the first invoice, later ones are not."
+    model: fct_invoices
+    given:
+      - input: ref('int_invoices')
+        rows:
+          - {invoice_no: '1001', customer_id: 1, country: 'United Kingdom', invoice_date: '2010-01-05', line_count: 2, total_quantity: 10, revenue: 100.0}
+          - {invoice_no: '1002', customer_id: 1, country: 'United Kingdom', invoice_date: '2010-03-10', line_count: 3, total_quantity: 20, revenue: 300.0}
+    expect:
+      rows:
+        - {invoice_no: '1001', is_first_invoice: true}
+        - {invoice_no: '1002', is_first_invoice: false}
+
+  - name: customer_summary_aggregates_orders
+    description: "One customer with two orders should total lines, quantity and revenue, and derive the averages."
+    model: mart_customer_summary
+    given:
+      - input: ref('fct_invoices')
+        rows:
+          - {invoice_no: '1001', customer_id: 1, country: 'United Kingdom', invoice_date: '2010-01-05', line_count: 2, total_quantity: 10, revenue: 100.0}
+          - {invoice_no: '1002', customer_id: 1, country: 'United Kingdom', invoice_date: '2010-03-10', line_count: 3, total_quantity: 20, revenue: 300.0}
+    expect:
+      rows:
+        - {customer_id: 1, invoice_count: 2, total_lines: 5, total_quantity: 30, total_revenue: 400.0, average_order_value: 200.0, average_units_per_line: 6.0}
+
+  - name: single_order_customer_has_no_average_gap
+    description: "A customer with one order should have a null average gap between orders."
+    model: mart_customer_summary
+    given:
+      - input: ref('fct_invoices')
+        rows:
+          - {invoice_no: '1001', customer_id: 1, country: 'United Kingdom', invoice_date: '2010-01-05', line_count: 2, total_quantity: 10, revenue: 100.0}
+    expect:
+      rows:
+        - {customer_id: 1, invoice_count: 1, average_days_between_orders: null}
+
+  - name: recency_score_ranks_most_recent_customer_highest
+    description: "With five customers, the most recent buyer should get recency score 5 and the least recent should get 1."
+    model: mart_rfm
+    given:
+      - input: ref('mart_customer_summary')
+        rows:
+          - {customer_id: 1, first_invoice_date: '2010-01-05', last_invoice_date: '2011-12-08', invoice_count: 5, total_revenue: 500.0}
+          - {customer_id: 2, first_invoice_date: '2010-01-05', last_invoice_date: '2011-11-29', invoice_count: 5, total_revenue: 500.0}
+          - {customer_id: 3, first_invoice_date: '2010-01-05', last_invoice_date: '2011-11-19', invoice_count: 5, total_revenue: 500.0}
+          - {customer_id: 4, first_invoice_date: '2010-01-05', last_invoice_date: '2011-11-09', invoice_count: 5, total_revenue: 500.0}
+          - {customer_id: 5, first_invoice_date: '2010-01-05', last_invoice_date: '2011-10-30', invoice_count: 5, total_revenue: 500.0}
+      - input: ref('fct_invoices')
+        rows:
+          - {invoice_no: '2001', customer_id: 1, country: 'United Kingdom', invoice_date: '2011-12-09', line_count: 1, total_quantity: 1, revenue: 10.0}
+    expect:
+      rows:
+        - {customer_id: 1, r_score: 5}
+        - {customer_id: 2, r_score: 4}
+        - {customer_id: 3, r_score: 3}
+        - {customer_id: 4, r_score: 2}
+        - {customer_id: 5, r_score: 1}
+
+  - name: cohort_counts_customer_in_first_and_second_month
+    description: "A customer who orders in their first month and again in the next should count in month zero and month one. A later invoice is included so the cohort passes the six-month cut-off."
+    model: mart_cohort_retention
+    given:
+      - input: ref('fct_invoices')
+        rows:
+          - {invoice_no: '1001', customer_id: 1, country: 'United Kingdom', invoice_date: '2010-01-05', invoice_month: '2010-01-01', cohort_month: '2010-01-01', is_first_invoice: true, revenue: 100.0}
+          - {invoice_no: '1002', customer_id: 1, country: 'United Kingdom', invoice_date: '2010-02-10', invoice_month: '2010-02-01', cohort_month: '2010-01-01', is_first_invoice: false, revenue: 300.0}
+          - {invoice_no: '1003', customer_id: 2, country: 'United Kingdom', invoice_date: '2010-08-15', invoice_month: '2010-08-01', cohort_month: '2010-08-01', is_first_invoice: true, revenue: 50.0}
+    expect:
+      rows:
+        - {cohort_month: '2010-01-01 00:00:00', cohort_size: 1, m0: 1, m1: 1}
+
+  - name: monthly_average_order_value_is_revenue_over_orders
+    description: "Average order value for a month should be revenue divided by the number of orders."
+    model: mart_monthly_metrics
+    given:
+      - input: ref('fct_invoices')
+        rows:
+          - {invoice_no: '1001', customer_id: 1, country: 'United Kingdom', invoice_date: '2010-01-05', invoice_month: '2010-01-01', line_count: 2, total_quantity: 10, revenue: 100.0}
+          - {invoice_no: '1002', customer_id: 2, country: 'United Kingdom', invoice_date: '2010-01-20', invoice_month: '2010-01-01', line_count: 3, total_quantity: 20, revenue: 300.0}
+    expect:
+      rows:
+        - {invoice_month: '2010-01-01', total_revenue: 400.0, total_orders: 2, average_order_value: 200.0}

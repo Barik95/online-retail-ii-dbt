@@ -1,0 +1,7 @@
+version : 2
+sources:
+  - name: retail 
+    schema: raw
+    tables:
+      - name: online_retail
+        description: "This table contains the online retail data for the years 2009 and 2010. It includes information about customer transactions, product details, and other relevant attributes."
