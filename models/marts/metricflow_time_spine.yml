@@ -1,0 +1,8 @@
+models:
+  - name: metricflow_time_spine
+    description: Daily date spine used by the dbt semantic layer for time-based queries.
+    time_spine:
+      standard_granularity_column: date_day
+    columns:
+      - name: date_day
+        granularity: day

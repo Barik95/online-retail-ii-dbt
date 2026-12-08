@@ -1,0 +1,95 @@
+semantic_models:
+  - name: invoices
+    description: One row per invoice for known customers, product lines only.
+    model: ref('fct_invoices')
+    defaults:
+      agg_time_dimension: invoice_date
+    entities:
+      - name: invoice
+        type: primary
+        expr: invoice_no
+      - name: customer
+        type: foreign
+        expr: customer_id
+    dimensions:
+      - name: invoice_date
+        type: time
+        type_params:
+          time_granularity: day
+      - name: country
+        type: categorical
+    measures:
+      - name: revenue
+        agg: sum
+        expr: revenue
+      - name: invoices
+        agg: count_distinct
+        expr: invoice_no
+      - name: units
+        agg: sum
+        expr: total_quantity
+
+  - name: active_customers_monthly
+    description: One row per month end with active customers (at least two orders in the last 180 days) and their revenue.
+    model: ref('mart_active_customers_monthly')
+    defaults:
+      agg_time_dimension: as_of_date
+    entities:
+      - name: as_of
+        type: primary
+        expr: as_of_date
+    dimensions:
+      - name: as_of_date
+        type: time
+        type_params:
+          time_granularity: day
+    measures:
+      - name: active_customer_count
+        agg: sum
+        expr: active_customers
+      - name: active_revenue
+        agg: sum
+        expr: revenue_from_active_customers
+      - name: all_customer_revenue_180d
+        agg: sum
+        expr: revenue_180d_all_customers
+
+metrics:
+  - name: total_revenue
+    label: Total product revenue
+    type: simple
+    type_params:
+      measure: revenue
+  - name: invoice_count
+    label: Number of invoices
+    type: simple
+    type_params:
+      measure: invoices
+  - name: average_order_value
+    label: Average order value
+    type: ratio
+    type_params:
+      numerator: total_revenue
+      denominator: invoice_count
+  - name: units_sold
+    label: Units sold
+    type: simple
+    type_params:
+      measure: units
+
+  - name: units_per_invoice
+    label: Units per invoice
+    type: ratio
+    type_params:
+      numerator: units_sold
+      denominator: invoice_count
+  - name: active_customers
+    label: Active customers (2+ orders in last 180 days)
+    type: simple
+    type_params:
+      measure: active_customer_count
+  - name: revenue_from_active_customers
+    label: Revenue from active customers (last 180 days)
+    type: simple
+    type_params:
+      measure: active_revenue
