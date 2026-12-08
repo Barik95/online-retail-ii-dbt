@@ -23,6 +23,14 @@ A dbt project on the UCI Online Retail II dataset (UK online gift retailer, Dec 
 
 Lineage: `stg_order_lines` feeds `int_invoices`, which feeds `fct_invoices`. `mart_customer_summary` is built from `fct_invoices`, and `mart_rfm` from `mart_customer_summary` and `fct_invoices`.
 
+## Lineage (dbt DAG)
+
+Arrows point from the model each box depends on to the model that uses it. Raw data enters from the `online_retail` source on the left and flows to the marts on the right. The semantic layer reads from `fct_invoices` and `mart_active_customers_monthly`.
+
+![dbt lineage DAG](images/lineage.png)
+
+To view the interactive DAG in your browser, run `dbt docs generate` and then `dbt docs serve`.
+
 ## Key definitions
 
 - **Non-product codes**: `POST`, `D`, `M`, `BANK CHARGES`, `DOT`, `PADS`, `C2`, `AMAZONFEE`, `B`, `S`, `ADJUST`, `ADJUST2`. They are flagged in staging with `is_product = false`. Every model from `int_invoices` onward uses product lines only, so revenue means product sales. The list lives in one place: `macros/product_rules.sql`.

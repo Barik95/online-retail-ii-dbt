@@ -10,7 +10,7 @@ with expected as (
       and cast("Quantity" as integer) > 0
       and cast("Price" as decimal(10,2)) > 0
       and "Customer ID" is not null
-      and cast("StockCode" as varchar) not in ({{ product_rules() }})
+      and cast("StockCode" as varchar) not in {{ non_product_codes() }}
 ),
 actual as (
     select
